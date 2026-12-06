@@ -5,7 +5,6 @@ import { dateTime, eur, pct, pctU, plain, signClass } from "../lib/format";
 import { Loading, Notice, RowDetail, Tabs } from "../components/ui";
 import { PALETTE, type Series } from "../components/LineChart";
 import { PortfolioChart } from "../components/PortfolioChart";
-import { TeamHoldings } from "../components/TeamHoldings";
 import { PracticeBanner } from "../components/PracticeBanner";
 import { useAuth } from "../lib/auth";
 
@@ -153,8 +152,6 @@ export default function Leaderboard() {
                           { name: "MSCI World (SWDA)", color: "#8a94a3", dashed: true, benchmark: true, points: data.bench.map((b) => ({ x: b.date, y: Number(b.value_eur) })) },
                         ]}
                       />
-                      <h3 style={{ margin: "18px 0 8px" }}>Positions of {r.name}</h3>
-                      <TeamHoldings teamId={r.team_id} />
                     </RowDetail></td></tr>
                   )}
                   </Fragment>
@@ -163,7 +160,7 @@ export default function Leaderboard() {
             </table>
           </div>
           <p className="muted small">
-            Click a team to see its portfolio chart and every position it holds, with its performance.{comp === "C" ? " In Competition C a portfolio is ranked only when at least 50% of its value is invested (long + short), so that keeping the cash cannot win." : ""} The official ranking is by total return in euro (Art. 12); click any column to rank the teams by that metric (click again to reverse). MSCI World return to date: {pct(rows[0]?.benchmark_return)}. Risk metrics use month-end values
+            Click a team to see its portfolio chart. Positions and orders are private: each participant sees only those of their own team.{comp === "C" ? " In Competition C a portfolio is ranked only when at least 50% of its value is invested (long + short), so that keeping the cash cannot win." : ""} The official ranking is by total return in euro (Art. 12); click any column to rank the teams by that metric (click again to reverse). MSCI World return to date: {pct(rows[0]?.benchmark_return)}. Risk metrics use month-end values
             and need {months < 2 ? "at least two completed months (n/a until then)" : `${months} completed months`}. Risk-free rate as set by the organiser.
           </p>
           <div className="card" style={{ marginTop: 20 }}>

@@ -5,7 +5,6 @@ import { LinkedIn } from "../components/LinkedIn";
 import { useLoad } from "../lib/data";
 import { pct, signClass } from "../lib/format";
 import { Loading, Notice, Tabs } from "../components/ui";
-import PersonActivity from "../components/PersonActivity";
 
 interface P { user_id: string; first_name: string; last_name: string; linkedin_url: string | null; team_a: string | null; association: string | null; role: string | null; team_b: string | null; team_c_id: string | null; rank_c: number | null; return_c: number | null }
 
@@ -57,7 +56,7 @@ export default function Participants() {
   );
 }
 
-/** One participant: details, stocks and executed moves (public). */
+/** One participant: public details only (positions and orders are private). */
 export function Participant() {
   const { id } = useParams();
   const q = useLoad(loadAll);
@@ -77,7 +76,6 @@ export function Participant() {
         </div>
         <LinkedIn url={p.linkedin_url} />
       </div>
-      <PersonActivity key={id} userId={id!} />
     </>
   );
 }
