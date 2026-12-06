@@ -38,7 +38,7 @@ export default function MyTeam({ teamId }: { teamId?: string } = {}) {
   const [tab, setTab] = useState<"portfolio" | "orders" | "history" | "chat" | "team" | "account">("portfolio");
   const q = useLoad(async () => {
     if (!team) return null;
-    const [cal, pos, sub, orders, nav, bench, met, instr, fx, own, stops] = await Promise.all([
+    const [cal, pos, sub, orders, nav, bench, met, instr, fx, own, stops, auto] = await Promise.all([
       loadCalendar(),
       must(supabase.from("positions").select("*").eq("team_id", team.id).order("entry_date")),
       must(supabase.from("subportfolios").select("*").eq("team_id", team.id)),
@@ -50,6 +50,7 @@ export default function MyTeam({ teamId }: { teamId?: string } = {}) {
       must(supabase.from("fx_rates").select("currency,date,rate").order("date", { ascending: false }).limit(400)),
       supabase.rpc("team_ownership", { p_team: team.id }),
       supabase.rpc("team_exits", { p_team: team.id }),
+      adminView ? Promise.resolve({ data: [] }) : supabase.rpc("my_auto_status"),
     ]);
     const o = (own.data ?? {}) as { holdings?: { symbol: string; by: string; mine: boolean }[]; orders?: { id: string; by: string; mine: boolean }[]; split?: boolean };
     const fxLatest: Record<string, number> = { EUR: 1 };
@@ -74,6 +75,7 @@ export default function MyTeam({ teamId }: { teamId?: string } = {}) {
       stops: Object.fromEntries(((stops.data ?? []) as any[]).filter((x) => x.kind === "stop").map((x) => [x.symbol, { price: Number(x.price), from: x.exec_date as string, by: x.set_by as string }])) as Record<string, StopInfo>,
       takes: Object.fromEntries(((stops.data ?? []) as any[]).filter((x) => x.kind === "take").map((x) => [x.symbol, { price: Number(x.price), from: x.exec_date as string, by: x.set_by as string }])) as Record<string, StopInfo>,
       parity,
+      autoMine: (((auto as any).data ?? []) as { team_id: string }[]).some((x) => x.team_id === team.id),
     };
   }, [team?.id]);
 
@@ -90,6 +92,12 @@ export default function MyTeam({ teamId }: { teamId?: string } = {}) {
         {!adminView && <p className="muted small" style={{ marginTop: 8 }}>Everything on this page refers to Competition {team.competition}. <Link to="/play">Switch competition</Link></p>}
       </div>
       <PracticeBanner />
+      {d.autoMine && (
+        <div className="notice warn">
+          <b>Your portfolio was started with automatic positions.</b> They were created for you and are not your investments. As soon as you place your first order,
+          all of them are deleted as if they had never existed, and you start with your own choices. If you never place an order, you will not be included in the final ranking.
+        </div>
+      )}
       <Tabs value={team.competition === "C" && (tab === "chat" || tab === "team") ? "portfolio" : tab} onChange={setTab} items={([
         ["portfolio", "Portfolio"], ["orders", "Orders"], ["history", "History"], ["chat", "Chat"], ["team", "Team"], ["account", "Account"],
       ] as [typeof tab, string][]).filter(([k]) => !(adminView && k === "account") && !(team.competition === "C" && (k === "chat" || k === "team")))} />

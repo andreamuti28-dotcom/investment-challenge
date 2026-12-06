@@ -8,7 +8,7 @@ import { date, dateTime, download, num, pct, toCsv } from "../lib/format";
 import { Loading, Notice, Tabs } from "../components/ui";
 import { imageToDataUrl, logoSrc, type Partner } from "../lib/partners";
 
-type Tab = "teams" | "partners" | "accounts" | "orders" | "data" | "manual" | "settings" | "engine" | "visits" | "export";
+type Tab = "teams" | "partners" | "accounts" | "orders" | "activity" | "data" | "manual" | "settings" | "engine" | "visits" | "export";
 
 export default function Admin() {
   const [tab, setTab] = useState<Tab>("teams");
@@ -22,18 +22,66 @@ export default function Admin() {
   return (
     <>
       <div className="page-head"><div className="eyebrow">Organiser</div><h1>Admin panel</h1></div>
-      <Tabs value={tab} onChange={setTab} items={[["teams", "Teams"], ["partners", "Partners"], ["accounts", open ? `Accounts (${open})` : "Accounts"], ["orders", "Orders"], ["data", "Market data"], ["manual", "Manual corrections"], ["settings", "Calendar & settings"], ["engine", "Engine"], ["visits", "Visits"], ["export", "Export"]]} />
+      <Tabs value={tab} onChange={setTab} items={[["teams", "Teams"], ["partners", "Partners"], ["accounts", open ? `Accounts (${open})` : "Accounts"], ["orders", "Orders"], ["activity", "Activity"], ["data", "Market data"], ["manual", "Manual corrections"], ["settings", "Calendar & settings"], ["engine", "Engine"], ["visits", "Visits"], ["export", "Export"]]} />
       {tab === "teams" && <Teams />}
       {tab === "partners" && <Partners />}
       {tab === "accounts" && <Accounts />}
       {tab === "visits" && <Visits />}
       {tab === "manual" && <MarketData manual />}
       {tab === "orders" && <Orders />}
+      {tab === "activity" && <Activity />}
       {tab === "data" && <MarketData />}
       {tab === "settings" && <SettingsTab />}
       {tab === "engine" && <Engine />}
       {tab === "export" && <Export />}
     </>
+  );
+}
+
+// ------------------------------------------------------------------ activity
+/** Who has really invested. Automatic positions are visible only to the member concerned and here. */
+function Activity() {
+  const q = useLoad(async () => {
+    const { data, error } = await supabase.rpc("admin_auto_overview");
+    if (error) throw new Error(error.message);
+    return (data ?? []) as { team_id: string; team_name: string; competition: string; member: string; auto_orders: number; real_orders: number; status: "active" | "automatic" | "none" }[];
+  });
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: ReactNode } | null>(null);
+  async function generate() {
+    if (!confirm("Create automatic positions for every participant who has no real order and no automatic positions yet?")) return;
+    setBusy(true);
+    const { data, error } = await supabase.rpc("generate_auto_positions");
+    setBusy(false);
+    setMsg(error ? { kind: "err", text: errText(error) } : { kind: "ok", text: `Automatic positions created for ${(data as any).members} participants (${(data as any).orders} orders), executed at the next close.` });
+    q.reload();
+  }
+  if (q.error) return <Notice kind="err">{q.error}</Notice>;
+  if (!q.data) return <Loading />;
+  const rows = q.data;
+  const count = (s: string) => rows.filter((r) => r.status === s).length;
+  const label = { active: "Invested", automatic: "Automatic only", none: "No positions" } as const;
+  return (
+    <div className="card">
+      <h3>Participant activity</h3>
+      <p className="muted small">
+        Participants who have not placed an order get automatic positions, so every portfolio looks active in the rankings. Only the participant concerned is told: their first real order deletes
+        all their automatic positions as if they had never existed. When the challenge ends automatic positions are ignored, and a team or individual portfolio without real orders is not ranked.
+      </p>
+      <p><b>{count("active")}</b> invested · <b>{count("automatic")}</b> automatic only · <b>{count("none")}</b> without positions</p>
+      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+      <p><button type="button" className="btn" disabled={busy} onClick={generate}>{busy ? "Creating…" : "Create automatic positions for new inactive participants"}</button></p>
+      <div className="table-wrap"><table>
+        <thead><tr><th>Competition</th><th>Team / portfolio</th><th>Participant</th><th>Status</th><th className="num">Real orders</th><th className="num">Automatic orders</th></tr></thead>
+        <tbody>{rows.map((r, i) => (
+          <tr key={i}>
+            <td>{r.competition}</td><td>{r.team_name}</td><td>{r.member}</td>
+            <td><span className={`badge ${r.status === "active" ? "executed" : "pending"}`}>{label[r.status]}</span></td>
+            <td className="num">{r.real_orders}</td><td className="num">{r.auto_orders}</td>
+          </tr>
+        ))}</tbody>
+      </table></div>
+    </div>
   );
 }
 
