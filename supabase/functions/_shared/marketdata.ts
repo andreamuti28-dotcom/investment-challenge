@@ -109,12 +109,19 @@ export function parseChart(json: any, nowMs = Date.now()): ParsedChart {
   if (reg?.start && reg?.end && nowMs / 1000 >= reg.start && nowMs / 1000 < reg.end) {
     openSessionDate = localDate(reg.start, off);
   }
+  // 23/5 trading (from 6 Dec 2026): overnight trades carry the NEXT session's date, so a bar
+  // can appear for a day whose official close has not happened yet. Keep a bar only once the
+  // regular-session close of that day has passed in exchange local time.
+  const closeHHMM = reg?.end ? new Date((reg.end + Number(reg.gmtoffset ?? off)) * 1000).toISOString().slice(11, 16) : null;
+  const nowLocal = new Date(nowMs + off * 1000).toISOString();
+  const nowDate = nowLocal.slice(0, 10), nowHHMM = nowLocal.slice(11, 16);
+  const notClosedYet = (d: string) => d > nowDate || (d === nowDate && closeHHMM !== null && nowHHMM < closeHHMM);
   const byDate = new Map<string, number>();
   ts.forEach((t, i) => {
     const c = closes[i];
     if (c === null || c === undefined || !isFinite(c) || c <= 0) return;
     const d = localDate(t, off);
-    if (d === openSessionDate) return;
+    if (d === openSessionDate || notClosedYet(d)) return;
     byDate.set(d, c / divisor);
   });
   const dividends = Object.values(res.events?.dividends ?? {}).map((x: any) => ({

@@ -72,3 +72,23 @@ test("isolated bad ticks are removed, real moves are kept", async () => {
   const crash = despike([p("a", 100), p("b", 70), p("c", 72), p("d", 71)]); // a real -30% that persists
   assert.equal(crash.dropped.length, 0);
 });
+
+test("23/5 overnight session: a bar dated for a session not yet closed is never used", () => {
+  // Monday 7 Dec 2026, regular session 14:30-21:00 UTC (09:30-16:00 New York)
+  const mk = (period: { start: string; end: string }) => ({ chart: { error: null, result: [{
+    meta: { currency: "USD", symbol: "AAPL", instrumentType: "EQUITY", exchangeTimezoneName: "America/New_York", gmtoffset: -18000,
+      currentTradingPeriod: { regular: { start: Date.parse(period.start) / 1000, end: Date.parse(period.end) / 1000, gmtoffset: -18000 } } },
+    timestamp: [Date.parse("2026-12-04T14:30:00Z") / 1000, Date.parse("2026-12-07T14:30:00Z") / 1000, Date.parse("2026-12-08T14:30:00Z") / 1000],
+    indicators: { quote: [{ close: [200, 205, 230] }] },
+  }] } });
+  const mon = { start: "2026-12-07T14:30:00Z", end: "2026-12-07T21:00:00Z" };
+  const tue = { start: "2026-12-08T14:30:00Z", end: "2026-12-08T21:00:00Z" };
+  // Sunday 6 Dec, 22:00 New York: overnight trades already dated Monday -> only Friday's close
+  assert.deepEqual(parseChart(mk(mon), Date.parse("2026-12-07T03:00:00Z")).prices.map((p) => p.date), ["2026-12-04"]);
+  // Monday 22:30 UTC (after the close): Monday's official close is used, the Tuesday overnight bar is not
+  assert.deepEqual(parseChart(mk(tue), Date.parse("2026-12-07T22:30:00Z")).prices.map((p) => p.date), ["2026-12-04", "2026-12-07"]);
+  // Tuesday 05:30 UTC (00:30 New York, overnight session dated Tuesday): still not Tuesday
+  assert.deepEqual(parseChart(mk(tue), Date.parse("2026-12-08T05:30:00Z")).prices.map((p) => p.date), ["2026-12-04", "2026-12-07"]);
+  // Tuesday after 16:00 New York the Tuesday close counts
+  assert.equal(parseChart(mk(tue), Date.parse("2026-12-08T21:05:00Z")).prices.at(-1)!.close, 230);
+});
